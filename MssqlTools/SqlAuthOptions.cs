@@ -41,12 +41,24 @@ public sealed class SqlAuthOptions
             SqlAuthMode.Delegated,
             "SQL_AUTH_MODE");
 
+        var tenantId = readSetting("OBO_TENANT_ID");
+        var clientId = readSetting("OBO_CLIENT_ID");
+        if (mode == SqlAuthMode.Passthrough &&
+            (string.IsNullOrWhiteSpace(tenantId) || string.IsNullOrWhiteSpace(clientId)))
+        {
+            var registration = AppServiceEntraRegistration.Read(readSetting);
+            if (string.IsNullOrWhiteSpace(tenantId))
+                tenantId = registration.TenantId;
+            if (string.IsNullOrWhiteSpace(clientId))
+                clientId = registration.ClientId;
+        }
+
         var options = new SqlAuthOptions
         {
             Mode = mode,
             ConnectionString = connectionString,
-            TenantId = readSetting("OBO_TENANT_ID"),
-            ClientId = readSetting("OBO_CLIENT_ID"),
+            TenantId = tenantId,
+            ClientId = clientId,
             CredentialType = mode == SqlAuthMode.Passthrough
                 ? ParseEnum(
                     readSetting("OBO_CREDENTIAL_TYPE"),
@@ -105,7 +117,8 @@ public sealed class SqlAuthOptions
 
         if (string.IsNullOrWhiteSpace(TenantId) || string.IsNullOrWhiteSpace(ClientId))
         {
-            throw new InvalidOperationException("Passthrough requires OBO_TENANT_ID and OBO_CLIENT_ID.");
+            var missing = string.IsNullOrWhiteSpace(TenantId) ? "OBO_TENANT_ID" : "OBO_CLIENT_ID";
+            throw new InvalidOperationException($"Passthrough could not resolve {missing} from the App Service Entra registration. Configure the registration or set {missing} explicitly.");
         }
 
         if (string.IsNullOrWhiteSpace(SqlScope))

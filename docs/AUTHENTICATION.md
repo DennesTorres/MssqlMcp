@@ -21,12 +21,16 @@ The incoming token targets the MCP API. The exchanged token targets SQL. Sending
 | --- | --- |
 | `SQL_AUTH_MODE` | Omitted/`Delegated`: preserve connection-string login. `Passthrough`: require the caller's user assertion and obtain a SQL token. Values are case-insensitive; invalid values stop startup. |
 | `CONNECTION_STRING` | Required in both modes. Keep the server, database, TLS, and other connection options. Passthrough removes authentication mode, username, password, and integrated-security settings from a copy, including aliases understood by SqlClient. The stored value is unchanged. |
-| `OBO_TENANT_ID` | Required for Passthrough; the Entra tenant used by the middle-tier API. |
-| `OBO_CLIENT_ID` | Required for Passthrough; the MCP API app registration accepting the inbound token. Its audience must match this middle tier, as required by [Entra OBO](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-on-behalf-of-flow). |
+| `OBO_TENANT_ID` | Optional override for the tenant ID discovered from the Function's native Entra issuer. Set it explicitly if the issuer does not identify a single tenant by GUID. |
+| `OBO_CLIENT_ID` | Optional override for the Function's own Entra API application ID. This is the registration that accepts the incoming token and authenticates the Function to Entra during the SQL token exchange. |
 | `OBO_CREDENTIAL_TYPE` | `ManagedIdentityFederation` (default) or `ClientSecret`. This authenticates the middle tier during OBO; it does not select the SQL user's identity. |
 | `OBO_MANAGED_IDENTITY_CLIENT_ID` | Required with federation: client ID of a user-assigned managed identity attached to the Function. The API registration must trust that managed identity. |
 | `OBO_CLIENT_SECRET` | Required with `ClientSecret`; use protected application configuration, for example a Key Vault reference. Client secrets are supported credentials, not restricted by this code to development. |
 | `SQL_TOKEN_SCOPE` | Defaults to `https://database.windows.net/.default` for public-cloud Azure SQL/Fabric SQL endpoints. Override only for a verified target token contract. |
+
+At Passthrough startup, the Function resolves each missing ID from `identityProviders.azureActiveDirectory.registration` in the platform-provided `WEBSITE_AUTH_V2_CONFIG_JSON`. It reads `clientId` and extracts the tenant GUID from `openIdIssuer`. Automatic discovery supports public-cloud HTTPS issuers at `login.microsoftonline.com` and `sts.windows.net` with a tenant GUID and optional `/v2.0` suffix. For a shared issuer such as `organizations`, supply the intended `OBO_TENANT_ID`. For local development without native configuration, supply both IDs. Startup fails if either ID cannot be resolved. [App Service environment settings](https://learn.microsoft.com/en-us/azure/app-service/reference-app-settings#authentication--authorization) · [Native registration schema](https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-file-based#configuration-file-reference)
+
+The MCP client's identity and allowlist belong to native endpoint authentication. The SQL exchange still requires the user's bearer token, a credential for the Function's registration, consent for delegated SQL access, and the user's data permissions.
 
 Delegated mode requires no OBO configuration. Its SQL identity is **the identity selected by the connection string**, which is not necessarily the Function's managed identity.
 
@@ -39,7 +43,7 @@ Example: use an existing connection string with `Authentication=Active Directory
 Configure these outside the application code before testing Passthrough in Azure:
 
 1. Enable native App Service/Functions authentication for the MCP API, require authentication, and configure its Entra provider, intended tenant/audience, and allowed MCP client applications. Keep the MCP registration specific to this server. Native authentication performs the inbound validation; the helper that reads the header is not a JWT validator.
-2. Expose a delegated API scope, for example `api://<OBO_CLIENT_ID>/user_impersonation`. For native MCP discovery, set `WEBSITE_AUTH_PRM_DEFAULT_WITH_SCOPES` to the exposed scope. The native feature publishes protected-resource metadata; this application does not reimplement that discovery flow.
+2. Expose a delegated API scope, for example `api://<function-api-application-id>/user_impersonation`. For native MCP discovery, set `WEBSITE_AUTH_PRM_DEFAULT_WITH_SCOPES` to the exposed scope. The native feature publishes protected-resource metadata.
 3. Configure the MCP client to request that scope and send the resulting **user access token on tool requests**. Use Streamable HTTP at `https://<function-app>.azurewebsites.net/runtime/webhooks/mcp`. Key-based or project-managed-identity authentication alone does not carry an end user's assertion for OBO.
 4. If relying solely on native OAuth rather than an extension system key, set `AzureFunctionsJobHost__extensions__mcp__system__webhookAuthorizationLevel=Anonymous` (or the corresponding `host.json` option). This removes the **MCP extension key** requirement; native authentication must still require user authentication. Changing an individual function's HTTP access level is not the extension endpoint setting. This code leaves the existing key requirement unchanged.
 

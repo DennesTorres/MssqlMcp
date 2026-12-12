@@ -53,13 +53,11 @@ Both modes use `CONNECTION_STRING`. Passthrough removes `Authentication`, `User 
 
 Azure Functions' **native MCP authentication** protects the incoming client-to-Function connection. Configure it for user OAuth in Passthrough mode; `SQL_AUTH_MODE` does not enable or replace it. The client must send a user access token for this MCP API as `Authorization: Bearer ...` on tool requests.
 
-Example Passthrough settings (the existing connection string may retain its login settings):
+With a tenant-specific Entra registration in App Service Authentication V2, the Function reads its tenant and API application ID from the platform configuration at startup. The following example uses a federated managed identity as the Function's OBO credential.
 
 ```text
 SQL_AUTH_MODE=Passthrough
 CONNECTION_STRING=Server=<server>;Database=<database>;Encrypt=True
-OBO_TENANT_ID=<tenant-id>
-OBO_CLIENT_ID=<function-app-registration-client-id>
 OBO_CREDENTIAL_TYPE=ManagedIdentityFederation
 OBO_MANAGED_IDENTITY_CLIENT_ID=<user-assigned-managed-identity-client-id>
 ```

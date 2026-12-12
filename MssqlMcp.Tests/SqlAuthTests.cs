@@ -103,6 +103,7 @@ public sealed class SqlAuthTests
         {
             "CONNECTION_STRING" => "Server=example.invalid;Database=test;User ID=sql-user;Password=example-password",
             "OBO_CREDENTIAL_TYPE" => "unused-invalid-value",
+            "WEBSITE_AUTH_V2_CONFIG_JSON" => throw new Exception("Delegated must not read native auth configuration."),
             _ => null
         });
         Assert.Equal(SqlAuthMode.Delegated, options.Mode);
@@ -145,6 +146,115 @@ public sealed class SqlAuthTests
         var options = SqlAuthOptions.FromEnvironment(settings.GetValueOrDefault);
         Assert.Equal(SqlAuthMode.Passthrough, options.Mode);
         Assert.Equal(OboCredentialType.ClientSecret, options.CredentialType);
+    }
+
+    private const string NativeTenant = "0ea54ed2-db62-42e6-9782-95e356ab46cd";
+    private const string NativeClient = "34117575-06b9-4ad9-be29-f0feb0a7f51c";
+
+    private static Dictionary<string, string?> NativeSettings(string issuer)
+    {
+        var settings = PassthroughSettings();
+        settings.Remove("OBO_CLIENT_ID");
+        settings.Remove("OBO_TENANT_ID");
+        settings["WEBSITE_AUTH_V2_CONFIG_JSON"] = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            platform = new { enabled = true },
+            identityProviders = new
+            {
+                azureActiveDirectory = new
+                {
+                    enabled = true,
+                    registration = new { openIdIssuer = issuer, clientId = NativeClient },
+                    validation = new { defaultAuthorizationPolicy = new { allowedApplications = new[] { "calling-client" } } }
+                }
+            }
+        });
+        return settings;
+    }
+
+    [Theory]
+    [InlineData("https://login.microsoftonline.com/" + NativeTenant + "/v2.0", false)]
+    [InlineData("https://sts.windows.net/" + NativeTenant + "/", true)]
+    public void Environment_UsesNativeServerRegistration(string issuer, bool armEnvelope)
+    {
+        var settings = NativeSettings(issuer);
+        if (armEnvelope)
+            settings["WEBSITE_AUTH_V2_CONFIG_JSON"] = "{\"properties\":" + settings["WEBSITE_AUTH_V2_CONFIG_JSON"] + "}";
+
+        var options = SqlAuthOptions.FromEnvironment(settings.GetValueOrDefault);
+        Assert.Equal(NativeTenant, options.TenantId);
+        Assert.Equal(NativeClient, options.ClientId);
+        Assert.Equal("managed-identity-client-id", options.ManagedIdentityClientId);
+    }
+
+    [Theory]
+    [InlineData("OBO_TENANT_ID")]
+    [InlineData("OBO_CLIENT_ID")]
+    public void Environment_UsesExplicitOverrideAndDiscoversOtherId(string setting)
+    {
+        var settings = NativeSettings("https://login.microsoftonline.com/" + NativeTenant);
+        settings[setting] = "explicit-id";
+        var options = SqlAuthOptions.FromEnvironment(settings.GetValueOrDefault);
+        Assert.Equal(setting == "OBO_TENANT_ID" ? "explicit-id" : NativeTenant, options.TenantId);
+        Assert.Equal(setting == "OBO_CLIENT_ID" ? "explicit-id" : NativeClient, options.ClientId);
+    }
+
+    [Fact]
+    public void Environment_CompleteExplicitSettingsSkipDiscovery()
+    {
+        var settings = PassthroughSettings();
+        settings["WEBSITE_AUTH_V2_CONFIG_JSON"] = "invalid";
+        var options = SqlAuthOptions.FromEnvironment(settings.GetValueOrDefault);
+        Assert.Equal("tenant-id", options.TenantId);
+        Assert.Equal("client-id", options.ClientId);
+    }
+
+    [Theory]
+    [InlineData("https://login.microsoftonline.com/common/v2.0")]
+    [InlineData("https://example.invalid/" + NativeTenant + "/v2.0")]
+    [InlineData("http://login.microsoftonline.com/" + NativeTenant)]
+    [InlineData("https://login.microsoftonline.com/" + NativeTenant + "/oauth2/token")]
+    public void Environment_RequiresTenantSpecificEntraIssuer(string issuer)
+    {
+        var settings = NativeSettings(issuer);
+        var error = Assert.Throws<InvalidOperationException>(() => SqlAuthOptions.FromEnvironment(settings.GetValueOrDefault));
+        Assert.Contains("OBO_TENANT_ID", error.Message);
+    }
+
+    [Theory]
+    [InlineData("{\"identityProviders\":{\"google\":{\"registration\":{\"clientId\":\"sensitive-value\"}}}}")]
+    [InlineData("{\"identityProviders\":{\"azureActiveDirectory\":{\"registration\":\"sensitive-value\"}}}")]
+    [InlineData("{sensitive-value")]
+    public void Environment_UnusableNativeConfigFailsWithoutEchoingContents(string json)
+    {
+        var settings = NativeSettings("unused");
+        settings["WEBSITE_AUTH_V2_CONFIG_JSON"] = json;
+        var error = Assert.Throws<InvalidOperationException>(() => SqlAuthOptions.FromEnvironment(settings.GetValueOrDefault));
+        Assert.DoesNotContain("sensitive-value", error.ToString());
+    }
+
+    [Theory]
+    [InlineData("platform")]
+    [InlineData("azureActiveDirectory")]
+    [InlineData("WEBSITE_AUTH_ENABLED")]
+    public void Environment_DisabledNativeAuthCannotSupplyRegistration(string disabled)
+    {
+        var settings = NativeSettings("https://login.microsoftonline.com/" + NativeTenant);
+        if (disabled == "WEBSITE_AUTH_ENABLED")
+            settings[disabled] = "False";
+        else
+            settings["WEBSITE_AUTH_V2_CONFIG_JSON"] = settings["WEBSITE_AUTH_V2_CONFIG_JSON"]!
+                .Replace($"\"{disabled}\":{{\"enabled\":true", $"\"{disabled}\":{{\"enabled\":false");
+        Assert.Throws<InvalidOperationException>(() => SqlAuthOptions.FromEnvironment(settings.GetValueOrDefault));
+    }
+
+    [Fact]
+    public void Passthrough_NativeRegistrationStillRequiresOboCredential()
+    {
+        var settings = NativeSettings("https://login.microsoftonline.com/" + NativeTenant);
+        settings.Remove("OBO_MANAGED_IDENTITY_CLIENT_ID");
+        var error = Assert.Throws<InvalidOperationException>(() => SqlAuthOptions.FromEnvironment(settings.GetValueOrDefault));
+        Assert.Contains("OBO_MANAGED_IDENTITY_CLIENT_ID", error.Message);
     }
 
     [Fact]
