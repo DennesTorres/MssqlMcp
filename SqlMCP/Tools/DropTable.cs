@@ -15,10 +15,10 @@ public partial class Tools
     public async Task<DbOperationResult> DropTable(
         [McpToolTrigger(DropTableToolName, DropTableDescription)]
         ToolInvocationContext context,
-        [McpToolProperty(DropTablePropertyName, DropTablePropertyType, 
-                DropTablePropertyDescription)]
+        [McpToolProperty(DropTablePropertyName, DropTablePropertyDescription, true)]
         string sql)
     {
+        McpCaller.Capture(context, _callerContext);
         return await tools.DropTable(sql);
     }
 }

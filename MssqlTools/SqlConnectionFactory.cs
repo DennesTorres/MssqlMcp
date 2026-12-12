@@ -7,14 +7,85 @@ namespace MssqlTools;
 
 public class SqlConnectionFactory : ISqlConnectionFactory
 {
+    private readonly SqlAuthOptions _options;
+    private readonly CallerContext? _callerContext;
+    private readonly IOboTokenProvider? _oboTokenProvider;
+
+    public SqlConnectionFactory()
+        : this(SqlAuthOptions.ForDelegated(GetConnectionString()))
+    {
+    }
+
+    public SqlConnectionFactory(
+        SqlAuthOptions options,
+        CallerContext? callerContext = null,
+        IOboTokenProvider? oboTokenProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+
+        if (options.Mode == SqlAuthMode.Passthrough)
+        {
+            _callerContext = callerContext
+                ?? throw new InvalidOperationException("Passthrough mode requires a caller context.");
+            _oboTokenProvider = oboTokenProvider
+                ?? throw new InvalidOperationException("Passthrough mode requires an OBO token provider.");
+        }
+
+        _options = options;
+    }
+
     public async Task<SqlConnection> GetOpenConnectionAsync()
     {
-        var connectionString = GetConnectionString();
+        var connection = await CreateConnectionAsync();
 
-        // Let ADO.Net handle connection pooling
-        var conn = new SqlConnection(connectionString);
-        await conn.OpenAsync();
-        return conn;
+        try
+        {
+            await connection.OpenAsync();
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
+
+    // Configuring a connection is separate from network I/O so the identity
+    // boundary can be checked without contacting SQL or changing database data.
+    internal async Task<SqlConnection> CreateConnectionAsync()
+    {
+        var connection = new SqlConnection(_options.GetConnectionString());
+
+        try
+        {
+            if (_options.Mode == SqlAuthMode.Passthrough)
+            {
+                var userAssertion = _callerContext?.BearerToken;
+                if (string.IsNullOrWhiteSpace(userAssertion))
+                {
+                    throw new UnauthorizedAccessException(
+                        "Passthrough mode requires a bearer token from the caller.");
+                }
+
+                var oboTokenProvider = _oboTokenProvider
+                    ?? throw new InvalidOperationException("Passthrough mode requires an OBO token provider.");
+                var sqlToken = await oboTokenProvider.GetSqlTokenAsync(userAssertion);
+                if (string.IsNullOrWhiteSpace(sqlToken))
+                {
+                    throw new UnauthorizedAccessException("The OBO exchange returned no SQL access token.");
+                }
+
+                connection.AccessToken = sqlToken;
+            }
+
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
     }
 
     private static string GetConnectionString()

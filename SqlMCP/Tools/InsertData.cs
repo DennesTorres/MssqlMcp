@@ -15,10 +15,10 @@ public partial class Tools
     public async Task<DbOperationResult> InsertData(
         [McpToolTrigger(InsertDataToolName, InsertDataDescription)]
         ToolInvocationContext context,
-        [McpToolProperty(InsertSQLPropertyName, InsertSQLPropertyType, 
-                InsertSQLPropertyDescription)]
+        [McpToolProperty(InsertSQLPropertyName, InsertSQLPropertyDescription, true)]
         string sql)
     {
+        McpCaller.Capture(context, _callerContext);
         return await tools.InsertData(sql);
     }
 }

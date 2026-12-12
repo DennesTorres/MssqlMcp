@@ -13,10 +13,10 @@ public partial class Tools
     public async Task<DbOperationResult> ReadData(
         [McpToolTrigger(ReadDataToolName, ReadDataDescription)]
         ToolInvocationContext context,
-        [McpToolProperty(ReadSQLPropertyName, ReadSQLPropertyType, 
-                ReadSQLPropertyDescription)]
+        [McpToolProperty(ReadSQLPropertyName, ReadSQLPropertyDescription, true)]
         string sql)
     {
+        McpCaller.Capture(context, _callerContext);
         return await tools.ReadData(sql);
     }
 }

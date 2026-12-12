@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MssqlTools\MssqlTools.csproj" />
+    <ProjectReference Include="..\SqlMCP\SqlMCP.csproj" />
   </ItemGroup>
 
   <ItemGroup>

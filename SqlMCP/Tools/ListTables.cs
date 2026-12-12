@@ -16,6 +16,7 @@ public partial class Tools
         [McpToolTrigger(ListTablesToolName, ListTablesDescription)]
         ToolInvocationContext context)
     {
+        McpCaller.Capture(context, _callerContext);
         return await tools.ListTables(); 
     }
 }

@@ -15,10 +15,10 @@ public partial class Tools
     public async Task<DbOperationResult> CreateTable(
     [McpToolTrigger(CreateTableToolName, CreateTableDescription)]
         ToolInvocationContext context,
-      [McpToolProperty(CreateTableSQLPropertyName, CreateTableSQLPropertyType, 
-        CreateTableSQLPropertyDescription)]
+      [McpToolProperty(CreateTableSQLPropertyName, CreateTableSQLPropertyDescription, true)]
         string sql)
     {
+          McpCaller.Capture(context, _callerContext);
         return await tools.CreateTable(sql);
     }
 }

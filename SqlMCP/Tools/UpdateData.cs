@@ -16,10 +16,10 @@ public partial class Tools
     public async Task<DbOperationResult> UpdateData(
         [McpToolTrigger(UpdateDataToolName, UpdateDataDescription)]
         ToolInvocationContext context,
-        [McpToolProperty(UpdateSQLPropertyName, UpdateSQLPropertyType, 
-                UpdateSQLPropertyDescription)]
+        [McpToolProperty(UpdateSQLPropertyName, UpdateSQLPropertyDescription, true)]
         string sql)
     {
+        McpCaller.Capture(context, _callerContext);
         return await tools.UpdateData(sql);
     }
 }

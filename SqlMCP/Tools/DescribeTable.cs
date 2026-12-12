@@ -14,10 +14,10 @@ public partial class Tools
     public async Task<DbOperationResult> DescribeTable(
         [McpToolTrigger(DescribeTableToolName, DescribeTableDescription)]
         ToolInvocationContext context,
-        [McpToolProperty(DescribeTableNamePropertyName, DescribeTableNamePropertyType,
-                DescribeTableNamePropertyDescription)]
+        [McpToolProperty(DescribeTableNamePropertyName, DescribeTableNamePropertyDescription, true)]
         string name)
     {
+        McpCaller.Capture(context, _callerContext);
         return await tools.DescribeTable(name);
     }
 }

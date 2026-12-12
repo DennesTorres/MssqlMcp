@@ -6,42 +6,42 @@ using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MssqlTools;
+using SqlMCP;
 using static North.ToolsInformation;
 
 var builder = FunctionsApplication.CreateBuilder(args);
 
 builder.ConfigureFunctionsWebApplication();
 
+var sqlAuthOptions = SqlAuthOptions.FromEnvironment();
+
 builder.Services
     .AddApplicationInsightsTelemetryWorkerService()
     .ConfigureFunctionsApplicationInsights()
-    .AddScoped<MssqlTools.Tools>()
-    .AddScoped<ISqlConnectionFactory,SqlConnectionFactory>();
-
-builder.EnableMcpToolMetadata();
+    .AddSqlAuthentication(sqlAuthOptions);
 
 builder
     .ConfigureMcpTool(CreateTableToolName)
-    .WithProperty(CreateTableSQLPropertyName, CreateTableSQLPropertyType, CreateTableSQLPropertyDescription);
+    .WithProperty(CreateTableSQLPropertyName, McpToolPropertyType.String, CreateTableSQLPropertyDescription, required: true);
 builder
-    .ConfigureMcpTool(DescribeTableDescription)
-    .WithProperty(DescribeTableNamePropertyName, DescribeTableNamePropertyType, DescribeTableNamePropertyDescription);
+    .ConfigureMcpTool(DescribeTableToolName)
+    .WithProperty(DescribeTableNamePropertyName, McpToolPropertyType.String, DescribeTableNamePropertyDescription, required: true);
 
 builder
     .ConfigureMcpTool(DropTableToolName)
-    .WithProperty(DropTablePropertyName, DropTablePropertyType, DropTablePropertyDescription);
+    .WithProperty(DropTablePropertyName, McpToolPropertyType.String, DropTablePropertyDescription, required: true);
 
 builder
     .ConfigureMcpTool(InsertDataToolName)
-    .WithProperty(InsertSQLPropertyName, InsertSQLPropertyType, InsertSQLPropertyDescription);
+    .WithProperty(InsertSQLPropertyName, McpToolPropertyType.String, InsertSQLPropertyDescription, required: true);
 
 builder
     .ConfigureMcpTool(ReadDataToolName)
-    .WithProperty(ReadSQLPropertyName,ReadSQLPropertyType, ReadSQLPropertyDescription);
+    .WithProperty(ReadSQLPropertyName, McpToolPropertyType.String, ReadSQLPropertyDescription, required: true);
 
 builder
     .ConfigureMcpTool(UpdateDataToolName)
-    .WithProperty(UpdateSQLPropertyName, UpdateSQLPropertyType, UpdateSQLPropertyDescription);
+    .WithProperty(UpdateSQLPropertyName, McpToolPropertyType.String, UpdateSQLPropertyDescription, required: true);
 
 
 builder

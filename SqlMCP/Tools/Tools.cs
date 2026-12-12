@@ -7,11 +7,11 @@ namespace SqlMCP.Tools;
 
 // Register this class as a tool container
 public partial class Tools(ISqlConnectionFactory connectionFactory, MssqlTools.Tools toolsinput,
-                        ILogger<Tools> logger)
+                        CallerContext callerContext, ILogger<Tools> logger)
 {
     private readonly ISqlConnectionFactory _connectionFactory = connectionFactory;
     private readonly ILogger<Tools> _logger = logger;
     private readonly MssqlTools.Tools tools=toolsinput;
-
+    private readonly CallerContext _callerContext = callerContext;
 
 }
